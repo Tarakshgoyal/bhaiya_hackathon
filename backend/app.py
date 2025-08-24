@@ -15,6 +15,7 @@ from datetime import datetime
 import traceback
 import logging
 from werkzeug.utils import secure_filename
+import math
 
 # Import our anomaly detection system
 import sys
@@ -96,6 +97,23 @@ def process_analysis_result(data, processing_time):
         },
         'processingTime': processing_time
     }
+
+def sanitize_json(data):
+    """
+    Recursively replace NaN, Infinity, -Infinity with None
+    so JSON is valid.
+    """
+    if isinstance(data, dict):
+        return {k: sanitize_json(v) for k, v in data.items()}
+    elif isinstance(data, list):
+        return [sanitize_json(v) for v in data]
+    elif isinstance(data, float):
+        if math.isnan(data) or math.isinf(data):
+            return None
+        else:
+            return data
+    else:
+        return data
 
 @app.route('/api/info', methods=['GET'])
 def get_system_info():
@@ -192,6 +210,8 @@ def analyze_data():
         # Load results and process for frontend
         results_data = pd.read_csv(output_filepath)
         processed_results = process_analysis_result(results_data, processing_time)
+        processed_results = sanitize_json(processed_results)
+
         
         logger.info(f"Analysis completed: {filename} in {processing_time:.2f}s")
         
@@ -261,6 +281,7 @@ def upload_and_analyze():
         # Load results and process for frontend
         results_data = pd.read_csv(output_filepath)
         processed_results = process_analysis_result(results_data, processing_time)
+        processed_results = sanitize_json(processed_results)
         
         logger.info(f"Upload and analysis completed: {filename} in {processing_time:.2f}s")
         
@@ -330,6 +351,7 @@ def upload_and_analyze_summary():
         # Load results and process for frontend (summary only)
         results_data = pd.read_csv(output_filepath)
         processed_results = process_analysis_result(results_data, processing_time)
+        processed_results = sanitize_json(processed_results)
         
         # Return only summary data (much smaller response)
         summary_response = {
